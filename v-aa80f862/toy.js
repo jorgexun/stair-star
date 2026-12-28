@@ -3,7 +3,7 @@
 // 颜色有分工：红、蓝、绿是人和他们的家（同色的台阶），灰色是机关（圆点和门），其余都是白的。过关以后换成夜里的灯光，见 LIGHTS。
 // 背景的黄色在 index.html 的 --bg 里。
 import * as T from './vendor/three.js';
-import { LEVELS, isWall } from './rules.js';
+import { LEVELS, isWall, pushed } from './rules.js';
 import { D, TALLEST, clamp, soft } from './game.js';
 import { sector, drum as roll, orb, solid, topple } from './fall.js';
 
@@ -264,6 +264,7 @@ const INKS = [...WHO, PLAIN].map(c => new T.Color(c));
 function flight(lv) {
   const root = new T.Group(), steps = [], parts = {};
   for (let k = 0; k <= lv.top + 1; k++) {
+    if (k === lv.hole) continue;   // 洞就是少一级台阶，看得见里面的柱子
     const a = k * D, owner = lv.people.find(p => p.to === k), s = { k, y: k, seen: true, near: 0, wall: isWall(lv, k), color: INKS[owner ? owner.who : WHO.length], g: null };
     s.at = [Math.cos(a), 0, -Math.sin(a), 0, 0, 1, 0, 0, Math.sin(a), 0, Math.cos(a), 0, 0, k, 0, 1]; steps.push(s);   // 转到第 k 级的方向，13 是高度
     for (const [name, on, ...look] of [['gate', lv.door?.at, DOOR, HIGH, RING], ['button', lv.door?.plate, BUTTON, 0.23, DOT]]) if (on === k) {
@@ -302,7 +303,7 @@ function flight(lv) {
 // 顶上的灯就亮了，一直亮到换关。整个玩具从一开始就站不稳，左右摇晃，一次比一次小，也一次比一次快，像盘子放歪了慢慢停下来。
 // 灯是个镜片球，亮着的时候一直转，往场景里投彩色光斑（见 DISCO）。
 // 楼梯同时顺着刚才的方向转一整圈。落地以后大家先齐步高高跳几下，然后开始跳舞（见 DANCE），一直跳到换关。
-// 灯球跟着同一个拍子一胀一缩。最后一关转两圈，多跳几下，也多晃一会儿。
+// 灯球跟着同一个拍子一胀一缩。最后一关转两圈，多跳几下，也多晃一会儿。有的关跳到一半楼梯会被推倒（见 END）。
 const PARTY = {
   climb: 0.032,             // 那股劲传上一级要几秒
   kick: 1.4,                // 台阶弹起来的劲头
@@ -397,8 +398,8 @@ const fallen = t => t > 0 ? SWAP.speed * t + SWAP.pull * t * t / 2 : 0;   // 落
 const fallTime = h => (Math.sqrt(SWAP.speed ** 2 + 2 * SWAP.pull * h) - SWAP.speed) / SWAP.pull;   // 落下这么多要几秒
 const bounce = t => SWAP.give * spring(1.7 * t);
 
-// ---- 结局 ----
-// 最后一关过关，大家跳到一半，一个被吵醒的灰色小人戴着睡帽从左边走进来，瞪了一会儿，一把把楼梯推倒。
+// ---- 楼梯被推倒 ----
+// 最后一关的结局，中间有一关也这样（rules.js 里的 pushed），免得只有打通的人才看得到；它的下一关第一次出现洞，像是重新拼起来时少了一级。大家跳到一半，一个被吵醒的灰色小人戴着睡帽从左边走进来，瞪了一会儿，一把把楼梯推倒。
 // 音乐一下子没了，整座楼梯斜着停在那里，好像还能站住，然后散架，连人带台阶哗啦啦掉一地（怎么掉见 fall.js）。
 // 柱子缩回转盘，灯球摔到桌上就灭了。他看了看，掉头回去睡觉，天还是黑的。
 // 时间都从他撞上去的那一刻算起，前面的是负数。
@@ -413,7 +414,7 @@ const END = {
   low: 8, right: 13.5, follow: 1.9,    // 散架时镜头跟着往下看，对准多高的楼梯。竖着的手机太窄，还要退远一点，右边至少看得到多远。用几秒
   sink: 0.42,                     // 柱子几秒缩回转盘
   watch: 3, turn: 0.4,            // 散架以后他再看几秒，掉头几秒
-  over: 0.5,                      // 他掉头以后几秒，底下出现 Start over
+  over: 0.5,                      // 他掉头以后几秒，出现接着玩的按钮：最后一关是底下的 Start over，别的关是右上角的“下一关”
 };
 
 // 倒塌时每样东西有多大，跟上面的造型零件对得上，只是用平面拼的。靠柱子的那头短一点，一开始才不会和柱子挤在一起
@@ -671,7 +672,7 @@ export function createToy(canvas, day, over, hear) {
     const under = k => aloft(k, t - SWAP.lag) || lifted(k), k = Math.floor(p.s), over = soft(clamp((p.s - k - 0.05) / 0.26, 0, 1));
     const pose = { y: SWAP.high * arc(u), turn: TAU * soft(clamp(u, 0, 1)), lean: 0, hat: 1.2 * arc(v), tip: 0.4 * Math.sin(TAU * v) * (1 - v) };
     pose.squash = u > 1 ? Math.exp(-(u - 1) * SWAP.air * 11) : arc((t - swap.land[i]) / (2 * SWAP.dent));
-    return { at: p.a + left, y: p.y + under(k) * (1 - over) + (over && under(k + 1) * over), pose };
+    return { at: p.a + left, y: p.y + under(k) * (1 - over) + (over && under(k + 1) * over), far: WALK + p.out, pose };
   }
 
   const middle = top => (top + 3.8 - FOOT) / 2;   // 对准屏幕中间的高度：灯顶和转盘底边离两头一样远
@@ -690,20 +691,20 @@ export function createToy(canvas, day, over, hear) {
 
   // 庆祝进行到哪了：楼梯该多转多少，大家怎么跳
   function celebrate(view) {
-    const { lv, dt } = view, on = view.since >= 0 && !view.calm && !swap, last = view.level === LEVELS.length - 1;
+    const { lv, dt } = view, on = view.since >= 0 && !view.calm && !swap, last = view.level === LEVELS.length - 1, falls = pushed(view.level);
     if (on) { if (party < 0) { party = 0; dir = view.way || 1; } else party += dt; joy = 1; }
     else if (party >= 0) { if (joy === 1) { plan([]); hear('hush'); } joy = Math.max(0, joy - dt / 0.25); if (!joy) party = -1; }
     const hops = last ? 7 : 3, turns = last ? 2 : 1, long = PARTY.spin * (last ? 1.7 : 1), keep = last ? PARTY.last : PARTY.keep;
     const together = Math.max(...view.people.map(p => p.to)) * PARTY.climb + LAUNCH + PARTY.air + 0.12;
-    const contact = last ? together + (hops + END.beat) * PARTY.beat : Infinity;   // 第几秒被推倒
+    const contact = falls ? together + (hops + END.beat) * PARTY.beat : Infinity;   // 第几秒被推倒
     if (on && !party) {
       beats = 0;
-      plan([...set.steps.map(({ k }) => [k * PARTY.climb, 'climb', k]), ...view.people.map(p => [p.to * PARTY.climb + LAUNCH + PARTY.air, 'land', p.to]), ...knocks(keep).map(([at, force]) => [at, 'rock', force]), ...last ? [[contact, 'push'], [contact + loose + END.heave + END.drop, 'thud']] : []]);
+      plan([...set.steps.map(({ k }) => [k * PARTY.climb, 'climb', k]), ...view.people.map(p => [p.to * PARTY.climb + LAUNCH + PARTY.air, 'land', p.to]), ...knocks(keep).map(([at, force]) => [at, 'rock', force]), ...falls ? [[contact, 'push'], [contact + loose + END.heave + END.drop, 'thud']] : []]);
     }
     if (on) {
       cue(party);
       for (let at; (at = together + beats * PARTY.beat) < Math.min(party + AHEAD, contact - 0.01); beats++) hear('beat', { n: beats - hops, long: PARTY.beat, drums: !view.level }, at - party);   // 第一关只是教怎么玩，奏整首曲子太隆重，只打鼓点
-      if (last && !guest && party < contact && party > contact - END.glare - END.wind - END.most) guest = visitor(party - contact);
+      if (falls && !guest && party < contact && party > contact - END.glare - END.wind - END.most) guest = visitor(party - contact);
       if (party >= contact) {
         end ??= { theta: stairs.rotation.y, wide: clamp((W / 2 / U - 7) / 8, 0, 1) };
         end.q = party - contact; swell *= Math.exp(-dt * 12);
@@ -934,6 +935,9 @@ export function createToy(canvas, day, over, hear) {
     for (const { o, y } of a.hats) { o.position.y = y + pose.hat; o.rotation.z = pose.tip; }
   }
 
+  // 往洞里掉的时候帽子慢半拍，浮在头顶上；落地蹲一下，帽子才扣回来
+  function plunge(pose, p) { if (p.air || p.dent) { pose.hat += 0.45 * soft(clamp(p.air / 5, 0, 1)); pose.squash = Math.max(pose.squash, p.dent); } return pose; }
+
   // 画出三维的部分，返回还有没有在动
   function render(view) {
     const was = stairs.rotation.y, built = current !== view.lv || end && view.since < 0;
@@ -958,7 +962,7 @@ export function createToy(canvas, day, over, hear) {
     const broken = pile?.set === set;   // 散架了，门、圆点和人都不归这里管
     if (gate && !broken) gate.press(HIGH * Math.min(soft(view.door), 0.97));
     if (button && !broken) {   // 脚踩到多少就压下去多少
-      const far = Math.min(...view.people.map(p => Math.abs(p.s - current.door.plate)));
+      const far = Math.min(...view.people.map(p => Math.abs(p.seat - current.door.plate) + p.air));
       button.press(0.18 * soft(clamp((0.65 - far) / 0.35, 0, 1)));
     }
     view.people.forEach((p, i) => {
@@ -967,7 +971,7 @@ export function createToy(canvas, day, over, hear) {
       if (Math.abs(p.way - a.face) > 0.01) busy = true; else a.face = p.way;
       if (pile?.actors.includes(a)) return;
       const f = swap && swap.t < swap.start[i] && swap.from.find(f => f.a === a);
-      stand(a, f ? leaving(f) : swap ? landing(i, p, left) : { at: p.s * D + stairs.rotation.y, y: p.y, pose: fun.pose(p) }, Math.sin(Math.PI * p.s) * 0.16, p.push);   // 没有腿，左右摇着走。位置跟着楼梯算，不跟着手指：被推倒时楼梯定住了，手指可能还在转
+      stand(a, f ? leaving(f) : swap ? landing(i, p, left) : { at: p.s * D + stairs.rotation.y, y: p.y, far: WALK + p.out, pose: plunge(fun.pose(p), p) }, Math.sin(Math.PI * p.s) * 0.16, p.push);   // 没有腿，左右摇着走。位置跟着楼梯算，不跟着手指：被推倒时楼梯定住了，手指可能还在转
     });
     swap?.from.forEach(f => { if (swap.gone.includes(f.a)) stand(f.a, leaving(f)); });
     ball.updateWorldMatrix(true, false); beams.uBall.value.copy(ball.matrixWorld).invert(); ball.getWorldPosition(beams.uFrom.value); beams.uOn.value = light; beams.uLift.value = stairs.position.y + jump;

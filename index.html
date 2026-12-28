@@ -17,7 +17,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" sizes="64x64" href="./tab.png">
 <link rel="apple-touch-icon" href="./icon.png">
-<link rel="modulepreload" href="./v-73b40bd9/vendor/three.js">
+<link rel="modulepreload" href="./v-aa80f862/vendor/three.js">
 <style>
 :root{--bg:#ffd02b;--ink:#3a2600;--sign:#3a2600;--near:rgba(176,74,0,.3);--cast:rgba(176,74,0,.34);--groove:rgba(176,74,0,.26);--dark:calc(var(--night,0)*100%)}
 /* 过关后天黑下来，--night 是黑了几成。底色由 toy.js 改 --bg，这里跟着换字和影子的颜色 */
@@ -164,10 +164,10 @@ body:not(.guide) #hand{display:none}
 </header>
 <button id="over" lang="en">Start over</button>
 <script type="module">
-import { LEVELS, pushed } from './v-73b40bd9/rules.js';
-import { createGame } from './v-73b40bd9/game.js';
-import { createToy } from './v-73b40bd9/toy.js';
-import { createSound } from './v-73b40bd9/sound.js';
+import { LEVELS, pushed } from './v-aa80f862/rules.js';
+import { createGame } from './v-aa80f862/game.js';
+import { createToy } from './v-aa80f862/toy.js';
+import { createSound } from './v-aa80f862/sound.js';
 
 // 画面里只有数字和图形。这几句只给读屏软件念，中文以外一律用英文
 const WORDS = document.documentElement.lang === 'zh' ? {
