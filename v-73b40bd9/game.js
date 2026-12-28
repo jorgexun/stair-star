@@ -1,5 +1,5 @@
 // 状态、手感和每一帧的推进。不含任何画面和声音：每帧把要画的东西整理成 view 交给 draw，有声响的事告诉 hear。
-import { LEVELS, start, won, doorOpen, step } from './rules.js';
+import { LEVELS, pushed, start, won, doorOpen, step } from './rules.js';
 
 // ---- 手感，想调就改这里 ----
 export const FEEL = {
@@ -46,7 +46,7 @@ const along = (track, t) => {   // 演示的一条线在第 t 秒是多少
 // radius()：楼梯外沿在屏幕上的半径（像素），决定手指和楼梯的比例。
 // rail：转视角的滑杆，travel() 是滑块从正中到一头有多少像素。
 // hear(what, how)：发生了一件有声响的事，有哪些见 sound.js 里的 HEAR。
-export function createGame({ pad, draw, radius, rail, travel, onLevel, onWin, hear }) {
+export function createGame({ pad, draw, radius, rail, travel, onLevel, hear }) {
   // pos 是每个人所在的级（整数），n 是楼梯一共转过几级，raw 是手指想要的位置（小数）。
   // 走到 FEEL.commit 才结算一次规则，要退回去也得走这么多，所以在一级附近来回抖不会有后果。
   // way 是大家正往哪走：1 往上，-1 往下，0 还没动过。停下后保持不变。
@@ -204,7 +204,7 @@ export function createGame({ pad, draw, radius, rail, travel, onLevel, onWin, he
     if (shortcut(e) || guide) return;
     const d = { ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 }[e.key];
     if (d && !drag) { if (wonAt) whirl -= d * D * FEEL.coast; else goal += d; e.preventDefault(); wake(); }   // 过关后按一下也正好转一级
-    if (e.key === 'r' && !(wonAt && level === LEVELS.length - 1)) load(level);   // 最后一关过了就是结局，从头开始有它自己的按钮
+    if (e.key === 'r' && !(wonAt && pushed(level))) load(level);   // 楼梯要被推倒的关，过了就只能往前走，等按钮出来
   });
 
   // ---- 每一帧 ----
@@ -243,7 +243,7 @@ export function createGame({ pad, draw, radius, rail, travel, onLevel, onWin, he
     }
     // 所有人都站对，并且停稳了一小会儿才算过关，路过不算
     still = !wonAt && !home && won(lv, pos) && Math.abs(raw - n) < 0.12 ? still + dt : 0;
-    if (still > 0.18) { wonAt = now; still = 0; goal = n; if (drag) drag.trail = [[now, 0]]; navigator.vibrate?.([12, 60, 12, 60, 40]); onWin(level); }
+    if (still > 0.18) { wonAt = now; still = 0; goal = n; if (drag) drag.trail = [[now, 0]]; navigator.vibrate?.([12, 60, 12, 60, 40]); }
 
     const down = doorOpen(lv, pos), want = down || passing() ? 1 : 0;
     if (down !== pressed) hear('plate', pressed = down);

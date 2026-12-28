@@ -126,18 +126,40 @@ export function createSound() {
   // 浏览器要等玩家碰过页面才准出声，所以第一次碰的时候才打开。iPhone 只认点一下或者短短一滑，长长一滑不算，
   // 也没有办法绕过去（WebKit 的 248265 号问题）：没点过就一直是静的。开头的演示要点 ✓ 才结束，正好就是这一下
   let ctx = null, out = null, asked = -1e9;
+  let stale = false;   // 去过后台，或者被电话、Siri 打断过
+  function open() {
+    if (navigator.audioSession) navigator.audioSession.type = 'ambient';   // iPhone：静音开关管得住，也不打断正在放的音乐
+    ctx?.close().catch(() => {}); ctx = null; stale = false;
+    band = null; gap = NaN; free = spill = 0;   // 新的那只钟从 0 走起，照旧钟记下的时刻都不能再用
+    try { ctx = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
+    ctx.onstatechange = e => { if (e.target === ctx && ctx.state === 'interrupted') stale = true; };
+    const guard = new DynamicsCompressorNode(ctx, { threshold: -9, knee: 6, ratio: 12, attack: 0.002, release: 0.12 });   // 很多声响撞在一起时压住，不会破音
+    out = new GainNode(ctx, { gain: LOUD.all }); out.connect(guard).connect(ctx.destination);
+  }
   function wake() {
-    if (ctx?.state === 'running' || !window.AudioContext || !ctx && navigator.userActivation?.isActive === false) return;
-    if (!ctx) {
-      if (navigator.audioSession) navigator.audioSession.type = 'ambient';   // iPhone：静音开关管得住，也不打断正在放的音乐
-      try { ctx = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
-      const guard = new DynamicsCompressorNode(ctx, { threshold: -9, knee: 6, ratio: 12, attack: 0.002, release: 0.12 });   // 很多声响撞在一起时压住，不会破音
-      out = new GainNode(ctx, { gain: LOUD.all }); out.connect(guard).connect(ctx.destination);
-    }
+    if (!window.AudioContext) return;
+    if ((!ctx || stale) && navigator.userActivation?.isActive !== false) open();
+    if (!ctx || ctx.state === 'running') return;
     asked = performance.now(); ctx.resume().catch(() => {});
   }
   for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, wake, { capture: true, passive: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) ctx?.suspend().catch(() => {}); else if (ctx) wake(); });
+
+  // iPhone 刚从后台回来时，声音设备常常还打不开（Failed to start the audio device），过半秒多再开就好，所以要多试几次。
+  // 别人还遇到过更糟的：说自己在响，钟却停了，或者钟照走，就是没有声音（WebKit 的 276016 和 243727 号问题）。
+  // 停了的钟看得出来，停一下再开。没有声音的查不出来，所以回来以后第一次点，不管好坏都换一个新的（wake）；
+  // 没点之前不准开新的，而长长一滑又不算点，只能先这样救旧的
+  let nurse = 0;
+  function revive(tries) {
+    const t = ctx.currentTime; ctx.resume().catch(() => {});
+    nurse = setTimeout(() => {
+      if (!stale || !tries || ctx.state === 'running' && ctx.currentTime > t) return;
+      ctx.suspend().catch(() => {}); nurse = setTimeout(() => { if (stale) revive(tries - 1); }, 250);
+    }, 400);
+  }
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(nurse); if (!ctx) return;
+    if (document.hidden) { stale = true; ctx.suspend().catch(() => {}); } else revive(5);
+  });
 
   // 画面的时刻换成声音的时刻。两只钟一样快，只差一个常数；声音的钟是一格一格跳的，所以取见过的最大的差，节奏才不抖，
   // 再让它极慢地往回落，偶尔取大了会自己改过来。wait 是从这一帧算起再过几秒，不给就是现在
