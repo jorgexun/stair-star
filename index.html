@@ -17,7 +17,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" sizes="64x64" href="./tab.png">
 <link rel="apple-touch-icon" href="./icon.png">
-<link rel="modulepreload" href="./v-aa80f862/vendor/three.js">
+<link rel="modulepreload" href="./v-fdba3908/vendor/three.js">
 <style>
 :root{--bg:#ffd02b;--ink:#3a2600;--sign:#3a2600;--near:rgba(176,74,0,.3);--cast:rgba(176,74,0,.34);--groove:rgba(176,74,0,.26);--dark:calc(var(--night,0)*100%)}
 /* 过关后天黑下来，--night 是黑了几成。底色由 toy.js 改 --bg，这里跟着换字和影子的颜色 */
@@ -164,10 +164,10 @@ body:not(.guide) #hand{display:none}
 </header>
 <button id="over" lang="en">Start over</button>
 <script type="module">
-import { LEVELS, pushed } from './v-aa80f862/rules.js';
-import { createGame } from './v-aa80f862/game.js';
-import { createToy } from './v-aa80f862/toy.js';
-import { createSound } from './v-aa80f862/sound.js';
+import { LEVELS } from './v-fdba3908/trial.js';
+import { createGame } from './v-fdba3908/game.js';
+import { createToy } from './v-fdba3908/toy.js';
+import { createSound } from './v-fdba3908/sound.js';
 
 // 画面里只有数字和图形。这几句只给读屏软件念，中文以外一律用英文
 const WORDS = document.documentElement.lang === 'zh' ? {
@@ -185,6 +185,7 @@ if (toy) play(); else sorry();
 function play() {
   const pad = $('pad'), rail = $('rail'), thumb = rail.firstElementChild;
   let W = 0, H = 0, R = 100;
+  const tallest = Math.max(...LEVELS.map(lv => lv.top));
 
   // 唯一的按钮。过关后它变成“下一关”；楼梯要被推倒的关，先消失（gone），演完再变。最后一关后面没有了，就不再出来
   const knob = $('knob'), turnTo = sign => { knob.className = sign; if (WORDS[sign]) name(knob, WORDS[sign]); };
@@ -209,11 +210,11 @@ function play() {
   const style = (el, k, v) => tell(k, v, () => el.style.setProperty(k, v));
   const travel = () => Math.max(20, Math.round(R * 0.92) - 17);   // 17 是滑块宽度的一半。整条槽比楼梯窄一点点
   const game = createGame({
-    pad, radius: () => R, rail, travel, hear,
+    levels: LEVELS, pad, radius: () => R, rail, travel, hear,
     draw(view) {
       if (!W || !H) return false;
       const busy = toy.draw(view), { light, night, sky, hop, end } = toy.mood, dpr = devicePixelRatio || 1;
-      const last = view.level === LEVELS.length - 1, wait = pushed(view.level) && end < 2 && !view.calm;   // 没有动画时楼梯不会倒，也就不用等
+      const { last } = view, wait = view.pushed && end < 2 && !view.calm;   // 没有动画时楼梯不会倒，也就不用等
       tell('sign', view.since < 0 ? 'again' : last || wait ? 'gone' : 'next', turnTo);
       tell('degrees', Math.round(view.slide * 180), v => rail.setAttribute('aria-valuenow', v));
       tell('slide', Math.round(view.slide * travel() * dpr) / dpr, v => { thumb.style.translate = v + 'px'; });   // 落在屏幕的整格像素上，边才清楚
@@ -268,7 +269,7 @@ function play() {
     W = scene.clientWidth; H = scene.clientHeight;
     if (!W || !H) return;
     const b = $('room'), y = b.offsetTop, bar = rail.offsetParent;
-    R = toy.layout({ x: b.offsetLeft, y, w: b.offsetWidth, h: b.offsetHeight }, W, H, small ? LEVELS[0].top : undefined);
+    R = toy.layout({ x: b.offsetLeft, y, w: b.offsetWidth, h: b.offsetHeight }, W, H, small ? LEVELS[0].top : tallest);
     rail.style.setProperty('--travel', travel() + 'px');
     level = [y + b.offsetHeight / 2, bar.offsetTop + bar.offsetHeight / 2 + 7];
     game.wake();

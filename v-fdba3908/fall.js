@@ -36,7 +36,7 @@ export function drum(r0, r1, y0, y1, { n = 10, rows = 1, out = 0 } = {}) {
   }
   return { hull: planesBox(planes, points), points };
 }
-export const orb = (r, y = 0) => ({ hull: { orb: [0, y, 0, r], box: [-r, r, y - r, y + r, -r, r] }, points: [[0, y, 0, r]] });
+export const orb = (r, y = 0, x = 0) => ({ hull: { orb: [x, y, 0, r], box: [x - r, x + r, y - r, y + r, -r, r] }, points: [[x, y, 0, r]] });
 
 // 几块拼成一样东西，算出重心、多重、转起来多费劲。heavy 是比别的重几倍
 export function solid(parts, heavy = 1) {

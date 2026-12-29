@@ -3,8 +3,8 @@
 // 颜色有分工：红、蓝、绿是人和他们的家（同色的台阶），灰色是机关（圆点和门），其余都是白的。过关以后换成夜里的灯光，见 LIGHTS。
 // 背景的黄色在 index.html 的 --bg 里。
 import * as T from './vendor/three.js';
-import { LEVELS, isWall, pushed } from './rules.js';
-import { D, TALLEST, clamp, soft } from './game.js';
+import { GREY, crowd, isWall } from './rules.js';
+import { D, clamp, soft } from './game.js';
 import { sector, drum as roll, orb, solid, topple } from './fall.js';
 
 const WHO = ['#e3120b', '#0a5fd6', '#10a94a'];
@@ -91,7 +91,7 @@ const HEAD = new T.SphereGeometry(0.35, 32, 24), EYE = new T.SphereGeometry(0.05
 const EYES = fuse([EYE, -0.112, 1.517, 0.288], [EYE, 0.112, 1.517, 0.288]), BODIES = fuse([PEG], [HEAD, ...FACE], [EYES]);   // BODIES 是帽子以外的整个人，只用来画轮廓
 const BRIM = lathe([[0, -0.04], [0.42, -0.04], [0.44, 0], [0.42, 0.04], [0, 0.04]]), TOP = lathe([[0.25, 0], [0.27, 0.36], [0.24, 0.4], [0, 0.4]]);
 const CONE = lathe([[0.38, -0.03], [0.39, 0.02], [0.35, 0.1], [0.06, 0.74], [0.03, 0.78], [0, 0.79]]), HATS = [null, fuse([BRIM], [TOP, 0, 0.01, 0]), CONE];
-// 结局里被吵醒的那位：戴着睡帽，皱着眉。睡帽是一顶往一边耷拉下来的尖帽，尖上一个绒球
+// 灰人，也是结局里被吵醒的那位：戴着睡帽，皱着眉。睡帽是一顶往一边耷拉下来的尖帽，尖上一个绒球
 const NIGHTCAP = (() => {
   const g = lathe([[0.36, -0.05], [0.42, -0.02], [0.43, 0.05], [0.4, 0.1], [0.37, 0.12], [0.34, 0.24], [0.29, 0.38], [0.23, 0.54], [0.17, 0.7], [0.11, 0.86], [0.07, 0.94], [0, 0.95]], 40), p = g.attributes.position, from = 0.2, r = 0.36;
   const bend = (x, y) => { if (y < from) return [x, y]; const a = (y - from) / r; return [r - (r - x) * Math.cos(a), from + (r - x) * Math.sin(a)]; };   // 从 from 往上绕着 r 弯下去
@@ -99,6 +99,11 @@ const NIGHTCAP = (() => {
   return fuse([smooth(g)], [new T.SphereGeometry(0.12, 20, 14), ...bend(0, 1.02), 0]);
 })();
 const FROWN = fuse(...[-1, 1].map(s => [new T.BoxGeometry(0.17, 0.045, 0.05).rotateZ(0.42 * s).rotateY(0.3 * s), 0.125 * s, 1.612, 0.3]));
+HATS[GREY] = NIGHTCAP;
+// 他睡着的时候：眼睛闭成两道往下弯的线，鼻子底下一个泡泡，随着呼吸一大一小。BUBBLE 贴在脸上的那一点是原点
+const LID = Array.from({ length: 9 }, (_, i) => new T.Vector2(0.075 + 0.021 * Math.cos(i * Math.PI / 4), 0.021 * Math.sin(i * Math.PI / 4)));
+const LIDS = fuse(...[-1, 1].map(s => [new T.LatheGeometry(LID, 14, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).rotateY(0.36 * s), 0.125 * s, 1.53, 0.318]));
+const BUBBLE = new T.SphereGeometry(1, 24, 18).translate(0, 0, 0.94), NOSE = [0.05, 1.4, 0.33];
 
 // ---- 灯球 ----
 // 柱子顶上的灯是个镜片球。过关后它一直转，往四面八方投彩色光斑。一个地方有没有光斑，只看从球心到它是哪个方向，
@@ -237,19 +242,20 @@ function gear(geo, h, mark) {
   return g;
 }
 const seen = m => { const c = m === M.eye ? m.clone() : lit(m.clone()); c.stencilWrite = true; c.stencilRef = 1; c.stencilZPass = T.ReplaceStencilOp; return c; };
-const BODY = { who: M.who.map(seen), skin: seen(M.skin), eye: seen(M.eye) };
+const BODY = { who: [...M.who, M.gear].map(seen), skin: seen(M.skin), eye: seen(M.eye), plain: seen(M.plain) };
 
-// 木偶，脚底在原点，脸朝 +z。红的光头，蓝的礼帽，绿的尖帽
+// 木偶，脚底在原点，脸朝 +z。红的光头，蓝的礼帽，绿的尖帽，灰的睡帽
 function doll(who) {
-  const g = new T.Group(), c = BODY.who[who];
-  const hat = who && mesh(HATS[who], c, 0, who === 1 ? 1.74 : 1.68, 0), ghost = new T.Group(); ghost.add(mesh(BODIES));
-  g.add(mesh(PEG, c), mesh(HEAD, BODY.skin, ...FACE), mesh(EYES, BODY.eye));
+  const g = new T.Group(), c = BODY.who[who], grey = who === GREY;
+  const hat = who && mesh(HATS[who], grey ? BODY.plain : c, 0, who === 1 ? 1.74 : 1.68, 0), ghost = new T.Group(), eyes = mesh(EYES, BODY.eye); ghost.add(mesh(BODIES));
+  g.add(mesh(PEG, c), mesh(HEAD, BODY.skin, ...FACE), eyes);
   if (who) { hat.name = 'hat'; g.add(hat); ghost.add(hat.clone()); }   // 帽子是单独的，庆祝时会甩起来
+  const root = new T.Group(); root.add(g, veil(ghost, grey ? GEAR : WHO[who], 0.45));
+  if (grey) { root.look = { up: [eyes, mesh(FROWN, BODY.eye)], down: mesh(LIDS, BODY.eye), bubble: mesh(BUBBLE, BODY.plain, ...NOSE) }; g.add(root.look.up[1], root.look.down, root.look.bubble); }
   g.traverse(o => { if (o.isMesh) o.renderOrder = 1; });
-  const root = new T.Group(); root.add(g, veil(ghost, WHO[who], 0.45));
   return root;
 }
-// 被吵醒的那位，灰色的。他不在楼梯上，不用透出轮廓
+// 结局里走进来的那位。他不在楼梯上，不用透出轮廓
 function grouch() {
   const g = new T.Group();
   g.add(mesh(PEG, M.gear), mesh(HEAD, M.skin, ...FACE), mesh(EYES, M.eye), mesh(FROWN, M.eye), mesh(NIGHTCAP, M.plain, 0, 1.68, 0)); g.rotation.order = 'YXZ';
@@ -264,6 +270,7 @@ const INKS = [...WHO, PLAIN].map(c => new T.Color(c));
 function flight(lv) {
   const root = new T.Group(), steps = [], parts = {};
   for (let k = 0; k <= lv.top + 1; k++) {
+    if (k === lv.hole) continue;   // 洞就是少一级台阶，看得见里面的柱子
     const a = k * D, owner = lv.people.find(p => p.to === k), s = { k, y: k, seen: true, near: 0, wall: isWall(lv, k), color: INKS[owner ? owner.who : WHO.length], g: null };
     s.at = [Math.cos(a), 0, -Math.sin(a), 0, 0, 1, 0, 0, Math.sin(a), 0, Math.cos(a), 0, 0, k, 0, 1]; steps.push(s);   // 转到第 k 级的方向，13 是高度
     for (const [name, on, ...look] of [['gate', lv.door?.at, DOOR, HIGH, RING], ['button', lv.door?.plate, BUTTON, 0.23, DOT]]) if (on === k) {
@@ -340,6 +347,17 @@ function knocks(keep) {
   while (force > 0.04) { t += time; list.push([t, force]); time *= keep; force *= keep ** 3; }
   return list;
 }
+// 灰人睡觉：斜靠在楼梯上，头枕着上面那级，跟着呼吸慢慢地晃，泡泡一大一小。上面那级有人、有墙或者有门，枕不下去，就在自己这级上歪着。
+// 有人撞他，他先被顶直，然后泡泡破掉，吓得蹦一下，睁开眼睛皱着眉头。
+// 他也不爱过关的热闹：被抛起来吓醒，落地以后不跳舞，站在那里瞪大家，隔一阵跺两下脚
+const NAP = {
+  breath: 3.6,              // 一呼一吸几秒
+  lean: -0.7, snug: -0.17, sway: 0.03,   // 歪多少弧度，负的是往上面那级歪；上面那级占着时歪多少；呼吸时来回晃多少
+  bubble: [0.05, 0.25],     // 泡泡最小和最大
+  drop: 0.8, rise: 0.08,    // 重来时走回原处，几秒睡着；醒的时候几秒站直
+  hop: 0.5, air: 0.34,      // 醒的时候蹦多高，几秒
+  stamp: 0.45, every: 16,   // 过关后跺脚抬多高，隔几拍跺一次
+};
 const PUSH = { step: 0.14, lean: 0.18 };   // 被挡住时往前挪多少级，歪多少弧度：帽檐正好碰到墙，脚还在自己这级上
 const LAUNCH = 0.03;        // 台阶弹得和人飞起来一样快的那一刻，人离开台阶，所以速度接得上
 const kick = (c, k) => PARTY.kick * spring(c - k * PARTY.climb);
@@ -371,6 +389,13 @@ function cheer(c, k, together, hops) {
   return out;
 }
 
+// 灰人：被抛上天，落地以后就站着，隔一阵跺两下脚
+function sulk(c, k, together) {
+  const out = cheer(c, k, Infinity, 0), t = ((c - together) / PARTY.beat - 2) % NAP.every * PARTY.beat;
+  if (c > together) out.y += NAP.stamp * (arc(t / 0.23) + arc((t - 0.32) / 0.23));
+  return out;
+}
+
 // ---- 换关 ----
 // 台阶、墙、门和人都是硬的：不变形，也不从别的东西里穿过去。只有柱子像活塞一样，能缩进转盘里再伸出来。
 // 旧楼梯和柱子先往下一压，柱子往上一顶，把楼梯连同上面的人弹出画面上方，自己缩回转盘，只剩灯搁在上面；
@@ -398,7 +423,7 @@ const fallTime = h => (Math.sqrt(SWAP.speed ** 2 + 2 * SWAP.pull * h) - SWAP.spe
 const bounce = t => SWAP.give * spring(1.7 * t);
 
 // ---- 楼梯被推倒 ----
-// 最后一关的结局，中间有一关也这样（rules.js 里的 pushed），免得只有打通的人才看得到。大家跳到一半，一个被吵醒的灰色小人戴着睡帽从左边走进来，瞪了一会儿，一把把楼梯推倒。
+// 最后一关的结局，中间有一关也这样（关卡表里的 pushed），免得只有打通的人才看得到；它的下一关第一次出现洞，像是重新拼起来时少了一级。大家跳到一半，一个被吵醒的灰色小人戴着睡帽从左边走进来，瞪了一会儿，一把把楼梯推倒。
 // 音乐一下子没了，整座楼梯斜着停在那里，好像还能站住，然后散架，连人带台阶哗啦啦掉一地（怎么掉见 fall.js）。
 // 柱子缩回转盘，灯球摔到桌上就灭了。他看了看，掉头回去睡觉，天还是黑的。
 // 时间都从他撞上去的那一刻算起，前面的是负数。
@@ -419,7 +444,8 @@ const END = {
 // 倒塌时每样东西有多大，跟上面的造型零件对得上，只是用平面拼的。靠柱子的那头短一点，一开始才不会和柱子挤在一起
 const slab = top => sector(D * 0.47, 0.42, RAD, -THICK, top), MOLDS = {
   step: () => [slab(0)], wall: () => [slab(HIGH)], gate: () => [slab(0), roll(0.8, 0.8, 0, HIGH, { out: WALK })], button: () => [slab(0), roll(0.8, 0.8, 0, 0.23, { out: WALK })],   // 门和圆点跟着自己那级一起掉
-  doll: () => [roll(0.46, 0.27, 0, 1.12, { rows: 2 }), orb(0.35, 1.49)], hat1: () => [roll(0.43, 0.43, -0.04, 0.04), roll(0.26, 0.25, 0, 0.41)], hat2: () => [roll(0.39, 0.03, -0.03, 0.78, { rows: 3 })], ball: () => [orb(BALL)],
+  doll: () => [roll(0.46, 0.27, 0, 1.12, { rows: 2 }), orb(0.35, 1.49)], hat1: () => [roll(0.43, 0.43, -0.04, 0.04), roll(0.26, 0.25, 0, 0.41)], hat2: () => [roll(0.39, 0.03, -0.03, 0.78, { rows: 3 })],
+  hat3: () => [roll(0.43, 0.4, -0.05, 0.14), orb(0.32, 0.32, 0.06), orb(0.2, 0.53, 0.33), orb(0.12, 0.47, 0.59)], ball: () => [orb(BALL)],
 }, molds = {}, mold = name => molds[name] ??= solid(MOLDS[name]());
 
 // ---- 灯光和桌面 ----
@@ -527,7 +553,7 @@ export function createToy(canvas, day, over, hear) {
   let warm = false;            // 画过第一遍了，所有材质都已备好
   let opening = true;          // 下一帧开始进场
   let swap = null;             // 正在换关时，旧场景留下的东西和进行了几秒
-  let box, W, H, tallest = TALLEST, U = 20, fine = 1, current = null, set = null, gate = null, button = null, actors = [];
+  let box, W, H, tallest = 0, U = 20, fine = 1, current = null, set = null, gate = null, button = null, actors = [];
   const pole = mesh(post(1), M.plain), bulb = new T.Group(), ball = new T.Group();
   ball.add(mesh(MIRRORS, M.mirror), mesh(CORE, M.core)); bulb.add(mesh(CUP, M.plain), ball); stairs.add(pole, bulb, mesh(DISC, M.plain));
   let face = 0;                // 灯球朝哪边，世界里的角度
@@ -560,7 +586,7 @@ export function createToy(canvas, day, over, hear) {
 
     actors = view.people.map(p => before.find(a => a.who === p.who) ?? hire(p.who));
     const gone = before.filter(a => !actors.includes(a));
-    gone.forEach(a => a.tag.remove());
+    gone.forEach(a => a.tag?.remove());
     end = null; mood.end = 0; if (guest) guest.leave = Math.min(guest.leave, guest.q);
     if (!last || view.calm) { if (pile) tidy(); else if (was) scrap(was.root); gone.forEach(a => scrap(a.root)); if (guest) scrap(guest.root); guest = null; sun.widen(0); return; }
 
@@ -585,19 +611,20 @@ export function createToy(canvas, day, over, hear) {
   }
   // 新的一关什么时候落什么。sky 是多高才在画面外；start、land、ready 是每个人开始落、落到、翻完身站稳的时刻
   function cues(wait, top, fresh) {
-    const sky = above(top), start = current.people.map(p => wait + p.at * SWAP.climb + SWAP.lag);
-    const land = start.map((t, i) => t + fallTime(sky - current.people[i].at)), ready = land.map(t => t + SWAP.dent + SWAP.air);
+    const sky = above(top), all = crowd(current), start = all.map(p => wait + p.at * SWAP.climb + SWAP.lag);
+    const land = start.map((t, i) => t + fallTime(sky - all[i].at)), ready = land.map(t => t + SWAP.dent + SWAP.air);
     plan([
       ...set.steps.map(({ k }) => [wait + k * SWAP.climb + fallTime(sky - k), 'drop', k]),
-      ...current.people.flatMap((p, i) => [[land[i], 'land', p.at], [ready[i], 'land', p.at]]),
+      ...all.flatMap((p, i) => [[land[i], 'land', p.at], [ready[i], 'land', p.at]]),
       ...fresh ? [[fallTime(sky - TABLE), 'thud']] : [[SWAP.press, 'shove'], [wait + SWAP.hold, 'thud']],
     ]);
     return { wait, sky, eye, follow, start, land, ready, end: Math.max(SWAP.spin, ...ready.map(t => t + 0.45), wait + (current.top + 1) * SWAP.climb + fallTime(sky) + 0.3) };
   }
   function hire(who) {
-    const root = doll(who), hats = [], tag = document.createElement('div'); whole.add(root); tag.append(document.createElement('canvas')); over.append(tag);
+    const root = doll(who), hats = [], tag = who === GREY ? null : document.createElement('div'); whole.add(root);   // 灰人没有要去的那级，头顶也就没有数字
+    if (tag) { tag.append(document.createElement('canvas')); over.append(tag); }
     root.traverse(o => { if (o.name === 'hat') hats.push({ o, y: o.position.y }); });
-    return { who, root, hats, tag, face: 0, feet: new T.Vector3() };   // feet：脚这一刻在哪，翻跟头不算
+    return { who, root, hats, tag, face: 0, feet: new T.Vector3(), breath: 0, woke: 9 };   // feet：脚这一刻在哪，翻跟头不算。breath、woke 见 drowse
   }
 
   // 旧楼梯上 y 那么高的东西，这一刻被抛高了多少
@@ -671,7 +698,7 @@ export function createToy(canvas, day, over, hear) {
     const under = k => aloft(k, t - SWAP.lag) || lifted(k), k = Math.floor(p.s), over = soft(clamp((p.s - k - 0.05) / 0.26, 0, 1));
     const pose = { y: SWAP.high * arc(u), turn: TAU * soft(clamp(u, 0, 1)), lean: 0, hat: 1.2 * arc(v), tip: 0.4 * Math.sin(TAU * v) * (1 - v) };
     pose.squash = u > 1 ? Math.exp(-(u - 1) * SWAP.air * 11) : arc((t - swap.land[i]) / (2 * SWAP.dent));
-    return { at: p.a + left, y: p.y + under(k) * (1 - over) + (over && under(k + 1) * over), pose };
+    return { at: p.a + left, y: p.y + under(k) * (1 - over) + (over && under(k + 1) * over), far: WALK + p.out, pose };
   }
 
   const middle = top => (top + 3.8 - FOOT) / 2;   // 对准屏幕中间的高度：灯顶和转盘底边离两头一样远
@@ -690,10 +717,10 @@ export function createToy(canvas, day, over, hear) {
 
   // 庆祝进行到哪了：楼梯该多转多少，大家怎么跳
   function celebrate(view) {
-    const { lv, dt } = view, on = view.since >= 0 && !view.calm && !swap, last = view.level === LEVELS.length - 1, falls = pushed(view.level);
+    const { lv, dt } = view, on = view.since >= 0 && !view.calm && !swap, { last, pushed: falls } = view;
     if (on) { if (party < 0) { party = 0; dir = view.way || 1; } else party += dt; joy = 1; }
     else if (party >= 0) { if (joy === 1) { plan([]); hear('hush'); } joy = Math.max(0, joy - dt / 0.25); if (!joy) party = -1; }
-    const hops = last ? 7 : 3, turns = last ? 2 : 1, long = PARTY.spin * (last ? 1.7 : 1), keep = last ? PARTY.last : PARTY.keep;
+    const grey = view.people.find(p => p.who === GREY), hops = last ? 7 : 3, turns = last ? 2 : 1, long = PARTY.spin * (last ? 1.7 : 1), keep = last ? PARTY.last : PARTY.keep;
     const together = Math.max(...view.people.map(p => p.to)) * PARTY.climb + LAUNCH + PARTY.air + 0.12;
     const contact = falls ? together + (hops + END.beat) * PARTY.beat : Infinity;   // 第几秒被推倒
     if (on && !party) {
@@ -702,7 +729,10 @@ export function createToy(canvas, day, over, hear) {
     }
     if (on) {
       cue(party);
-      for (let at; (at = together + beats * PARTY.beat) < Math.min(party + AHEAD, contact - 0.01); beats++) hear('beat', { n: beats - hops, long: PARTY.beat, drums: !view.level }, at - party);   // 第一关只是教怎么玩，奏整首曲子太隆重，只打鼓点
+      for (let at; (at = together + beats * PARTY.beat) < Math.min(party + AHEAD, contact - 0.01); beats++) {
+        hear('beat', { n: beats - hops, long: PARTY.beat, drums: !view.level }, at - party);   // 第一关只是教怎么玩，奏整首曲子太隆重，只打鼓点
+        if (grey && beats % NAP.every === 2) for (const late of [0.23, 0.55]) if (at + late < contact) hear('stomp', 1, at - party + late);
+      }
       if (falls && !guest && party < contact && party > contact - END.glare - END.wind - END.most) guest = visitor(party - contact);
       if (party >= contact) {
         end ??= { theta: stairs.rotation.y, wide: clamp((W / 2 / U - 7) / 8, 0, 1) };
@@ -734,7 +764,7 @@ export function createToy(canvas, day, over, hear) {
     return {
       tilt: end ? slope(end.q) : joy * dir * teeter(party, Math.min(PARTY.reach, W / 2 / U - RAD) / (lv.top + 1 - TABLE), keep),
       spin, hop: b > 0 && !end ? joy * dance(b, hops).y : 0,   // hop：大家跳到多高，“下一关”跟着蹦
-      pose: p => { const a = cheer(Math.min(party, contact), p.to, together, hops); for (const k in a) a[k] *= joy * freeze; return a; },
+      pose: p => { const a = p === grey ? sulk(Math.min(party, contact), p.to, together) : cheer(Math.min(party, contact), p.to, together, hops); for (const k in a) a[k] *= joy * freeze; return a; },
       busy: light !== lit || night !== dark || (on || party >= 0) && !(mood.end === 2 && pile?.still) || calm && mood.end < 2,
     };
   }
@@ -934,6 +964,24 @@ export function createToy(canvas, day, over, hear) {
     for (const { o, y } of a.hats) { o.position.y = y + pose.hat; o.rotation.z = pose.tip; }
   }
 
+  // 灰人睡着和醒来，改 pose，返回还要不要接着画：0 不用，1 只是在打瞌睡，2 正在变。
+  // a.doze 是睡着了几成，a.woke 是醒来几秒了，a.breath 是呼吸到第几秒。ready 是换关时站稳了几成，没站稳就没有泡泡，也不歪
+  function drowse(a, pose, p, { lv, people, dt, calm }, ready, fresh) {
+    const nap = p.asleep && !(party > p.to * PARTY.climb), { up, down, bubble } = a.root.look, before = a.doze;   // 过关时那股劲传到他脚下，他就醒了
+    if (!nap && a.nap && !fresh && party < 0 && !calm) a.woke = 0; a.nap = nap;
+    a.doze = fresh || calm ? +nap : clamp((a.doze ?? 1) + (nap ? dt / NAP.drop : -dt / NAP.rise), 0, 1); a.woke += dt; a.breath = a.doze && ready ? a.breath + dt : 0;
+    // 上面那级占了几成：人走近时跟着他的脚步让开，从洞里掉下来或者从外面跳进来的，快落地时才让
+    const k = Math.round(p.s) + 1, full = isWall(lv, k) || lv.door?.at === k ? 1 : Math.max(...people.map(q => q === p || q.s < p.s ? 0 : (1 - soft(clamp((q.s - p.s - 1.3) / 0.6, 0, 1))) * (1 - clamp(q.air / 5, 0, 1))));
+    const deep = soft(a.doze) * ready, wave = (1 - Math.cos(TAU * a.breath / NAP.breath)) / 2, [small, big] = NAP.bubble;
+    pose.lean += deep * (NAP.lean + (NAP.snug - NAP.lean) * full + NAP.sway * wave) * (1 - soft(p.nudge)); pose.y += NAP.hop * arc(a.woke / NAP.air); pose.hat += 0.4 * arc((a.woke - 0.05) / 0.42);
+    a.hats[0].o.rotation.y = (1 - soft(a.doze)) * (1 + a.face) * Math.PI / 2;   // 睡着时帽尖垂在枕着的那边；醒着时拖在身后，往前顶才不会扎进墙里
+    for (const m of up) m.visible = !nap; down.visible = nap; bubble.visible = nap && deep > 0; bubble.scale.setScalar(Math.max(0.001, deep * (small + (big - small) * wave)));
+    return a.woke < 0.5 || a.doze !== before ? 2 : nap && !calm ? 1 : 0;
+  }
+
+  // 往洞里掉的时候帽子慢半拍，浮在头顶上；落地蹲一下，帽子才扣回来
+  function plunge(pose, p) { if (p.air || p.dent) { pose.hat += 0.45 * soft(clamp(p.air / 5, 0, 1)); pose.squash = Math.max(pose.squash, p.dent); } return pose; }
+
   // 画出三维的部分，返回还有没有在动
   function render(view) {
     const was = stairs.rotation.y, built = current !== view.lv || end && view.since < 0;
@@ -941,7 +989,7 @@ export function createToy(canvas, day, over, hear) {
     const away = swap ? 1 - soft(clamp(swap.t / SWAP.spin, 0, 1)) : 0;
     follow = swap ? swap.follow * away : end ? soft(clamp((end.q - loose) / END.follow, 0, 1)) : 0;
     aim(eye = swap ? current.top + (swap.eye - current.top) * away : current.top + (END.low - current.top) * follow);
-    let busy = false;
+    let busy = false, dozing = 0;
     const fun = celebrate(view);
     if (fun.busy || swap) busy = true;
     const left = swap ? shuffle(view.dt, view.theta) : 0;
@@ -958,7 +1006,7 @@ export function createToy(canvas, day, over, hear) {
     const broken = pile?.set === set;   // 散架了，门、圆点和人都不归这里管
     if (gate && !broken) gate.press(HIGH * Math.min(soft(view.door), 0.97));
     if (button && !broken) {   // 脚踩到多少就压下去多少
-      const far = Math.min(...view.people.map(p => Math.abs(p.s - current.door.plate)));
+      const far = Math.min(...view.people.map(p => Math.abs(p.seat - current.door.plate) + p.air));
       button.press(0.18 * soft(clamp((0.65 - far) / 0.35, 0, 1)));
     }
     view.people.forEach((p, i) => {
@@ -967,7 +1015,9 @@ export function createToy(canvas, day, over, hear) {
       if (Math.abs(p.way - a.face) > 0.01) busy = true; else a.face = p.way;
       if (pile?.actors.includes(a)) return;
       const f = swap && swap.t < swap.start[i] && swap.from.find(f => f.a === a);
-      stand(a, f ? leaving(f) : swap ? landing(i, p, left) : { at: p.s * D + stairs.rotation.y, y: p.y, pose: fun.pose(p) }, Math.sin(Math.PI * p.s) * 0.16, p.push);   // 没有腿，左右摇着走。位置跟着楼梯算，不跟着手指：被推倒时楼梯定住了，手指可能还在转
+      const how = f ? leaving(f) : swap ? landing(i, p, left) : { at: p.s * D + stairs.rotation.y, y: p.y, far: WALK + p.out, pose: plunge(fun.pose(p), p) };
+      if (a.who === GREY && !f) dozing = drowse(a, how.pose, p, view, swap ? soft(clamp((swap.t - swap.ready[i]) / 0.4, 0, 1)) : 1, swap && swap.t < swap.land[i]);   // 换关时还没落进画面，就先把样子换好
+      stand(a, how, Math.sin(Math.PI * p.s) * 0.16, p.push);   // 没有腿，左右摇着走。位置跟着楼梯算，不跟着手指：被推倒时楼梯定住了，手指可能还在转
     });
     swap?.from.forEach(f => { if (swap.gone.includes(f.a)) stand(f.a, leaving(f)); });
     ball.updateWorldMatrix(true, false); beams.uBall.value.copy(ball.matrixWorld).invert(); ball.getWorldPosition(beams.uFrom.value); beams.uOn.value = light; beams.uLift.value = stairs.position.y + jump;
@@ -980,13 +1030,13 @@ export function createToy(canvas, day, over, hear) {
     if (!warm) renderer.compile(scene, camera);   // 先把所有着色器一起交出去，浏览器同时编译；不然是画到一个等一个
     renderer.render(scene, camera); bare();
     mood.light = +light.toFixed(3); mood.night = +soft(night).toFixed(3); mood.hop = +fun.hop.toFixed(3);
-    return busy;
+    return busy ? 2 : dozing;   // 0 是停住了
   }
 
   return {
     mood,
-    // 返回楼梯外沿在屏幕上的半径（像素）。top 是要放得下多高的楼梯，不给就按最高的一关，这样每一关一样大
-    layout(b, w, h, top = TALLEST) {
+    // 返回楼梯外沿在屏幕上的半径（像素）。top 是要放得下多高的楼梯，按最高的一关给，每一关就一样大
+    layout(b, w, h, top) {
       box = b; W = w; H = h; tallest = top; for (const a of actors) a.key = null;   // 手机收走显存时，步数的画布可能也空了，重画一遍
       fine = devicePixelRatio || 1; renderer.setPixelRatio(Math.min(2, fine)); renderer.setSize(W, H, false);
       if (guest) guest.q < guest.start ? Object.assign(guest, route(guest.q, guest.x)) : shade();   // 他还没露面就重新安排怎么走进来
@@ -999,7 +1049,7 @@ export function createToy(canvas, day, over, hear) {
       // 没有进场动画时也要重画，显存丢了又拿回来时也是：上面那遍为了备好材质，连还没亮的灯影也画上了，桌面是白的
       if (opening && !view.calm && !view.guide) enter();   // 演示时楼梯一直在，点了 ✓ 才进场
       if (opening || cold) { opening = false; busy = render(view); }
-      view.people.forEach((p, i) => tag(p, actors[i], view.since >= 0 || !p.left ? 0 : swap ? soft(clamp((swap.t - swap.ready[i]) / 0.2, 0, 1)) : 1));   // 过关后收起
+      view.people.forEach((p, i) => actors[i].tag && tag(p, actors[i], view.since >= 0 || !p.left ? 0 : swap ? soft(clamp((swap.t - swap.ready[i]) / 0.2, 0, 1)) : 1));   // 过关后收起
       return busy;
     },
   };

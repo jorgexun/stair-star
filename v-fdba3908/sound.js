@@ -11,6 +11,8 @@ const LOUD = {
   back: 0.075,               // 重来时一路小跑
   press: 0.13,               // 按钮
   plate: 0.16, door: 0.15,   // 地上的圆按钮，门
+  fall: 0.07,                // 往洞里掉的哨音
+  wake: 0.12,                // 灰人被撞醒，泡泡破掉
   shove: 0.24, drop: 0.075,  // 换关：旧楼梯弹出去，新台阶一级级落定
   land: 0.15, thud: 0.3,     // 人从空中落地；转盘落到桌上
   climb: 0.15, lamp: 0.24,   // 过关：那股劲往上传，灯亮
@@ -94,6 +96,10 @@ const SOUNDS = {
   // 门沉下去：空筒子滑进台阶，音越来越低，到底轻轻一碰。升起来反过来
   sink: () => wave(0.36, ping(glide(620, 240, 0.07), 0.8, 0.08, { rise: 0.015 }), hiss(0.5, 0.07, 350, glide(2600, 700, 0.07), { rise: 0.02 }), ping(240, 0.7, 0.025, { at: 0.17 }), ping(520, 0.5, 0.014, { at: 0.17 })),
   lift: () => wave(0.36, ping(glide(240, 640, 0.09), 0.8, 0.08, { rise: 0.02 }), hiss(0.5, 0.07, 350, glide(700, 2600, 0.09), { rise: 0.03 }), ping(700, 0.6, 0.014, { at: 0.18 }), ping(1250, 0.25, 0.007, { at: 0.18 })),
+  // 泡泡破掉
+  pop: () => wave(0.12, ping(glide(420, 1500, 0.016), 1, 0.018, { rise: 0.001 }), hiss(0.25, 0.003, 1500, 7000)),
+  // 掉进洞里，半秒
+  fall: () => wave(0.6, ping(t => 1250 * (0.24 ** Math.min(1, t / 0.5)), 0.8, 0.5, { rise: 0.04 }), hiss(0.25, 0.3, 500, 2600, { rise: 0.15 })),
   // 旧楼梯弹出去：像拔掉一个塞子，后面跟着一阵风
   shove: () => wave(0.55, ping(glide(130, 600, 0.04), 1, 0.05, { rise: 0.003 }), hiss(0.8, 0.012, 400, 3000), hiss(0.5, 0.13, t => 300 + 5000 * t, t => 1000 + 12000 * t, { rise: 0.07 })),
   thud: () => wave(0.5, ping(96, 1, 0.08, { rise: 0.0015 }), ping(149, 0.8, 0.065, { rise: 0.0015 }), ping(236, 0.8, 0.045), ping(412, 0.7, 0.032), ping(690, 0.45, 0.018), hiss(0.7, 0.01, 150, 2000)),
@@ -208,10 +214,17 @@ export function createSound() {
     back(k, at) { foot(k, LOUD.back, at); },
     press(_, at) { play('click', LOUD.press, at); },
     plate(down, at) { play('click', LOUD.plate * (down ? 1 : 0.6), at, { rate: down ? 0.55 : 0.7 }); },
+    // 往洞里掉，long 秒以后落地
+    fall(long, at) { play('fall', LOUD.fall, at, { rate: 0.5 / long }); },
+    wake(_, at) { play('pop', LOUD.wake, at); },
     door(open, at) { play(open ? 'sink' : 'lift', LOUD.door, at); },
     shove(_, at) { play('shove', LOUD.shove, at); },
     drop(k, at) { tone('bar', note(k), LOUD.drop * loose(0.2), at); },
-    land(k, at) { foot(k, LOUD.land, at); },
+    land(how, at) {
+      const { k = how, hard, home } = how; foot(k, LOUD.land, at);
+      if (hard) play('bump', LOUD.bump * 0.8, at);
+      if (home) tone('ring', note(k), LOUD.home, at);
+    },
     thud(_, at) { play('thud', LOUD.thud, at); },
     climb(k, at) { tone('bar', note(k), LOUD.climb, at); tone('ring', note(k), LOUD.climb * 0.35, at); },
     rock(force, at) { play('thud', LOUD.rock * force, at, { rate: 1.25 }); },
